@@ -92,13 +92,50 @@ Our dataset was collected using a scraping technique to generate games from the 
 
 Using Selenium, our team created a program that would open the 2048 simulator in a browser window and increment through games one turn at a time, saving the board state before each move, the move selected by the AI, and current score on each move.
 
-The board state was collected from the hexadecimal code returned by the webpage's JavaScript function. Each hexadecimal digit was converted into its corresponding decimal value. Tile names used letters A--D for rows and numbers 1--4 for columns.
+The board state was collected from the hexadecimal code returned by the webpage's JavaScript function. This code was split into individual board tiles (1 digit for each tile), and each tile was converted into its corresponding decimal value. Each board tiles name was adherent to the A-D:1-4 formatting, with the letter representing the row, and the number representing the column.
 
-After each game, the program cleared the board and placed two tiles of value 2 at distinct random positions. We exported the collected data to Excel sheets with different numbers of games and turns.
+After each game, the program cleared the board and placed two tiles of value 2 at distinct random positions. The program exports collected data to an excel sheet, and multiple datasheets were created with varying amounts of games and turns.
 
+Each record contains 16 tile values, the move selected by the AI, the game number, the turn number within the game, the current game score, and a list of invalid moves. The game and turn numbers allow us to identify individual game trajectories and compare models trained on different numbers of games and turns.
+
+\begin{table}[]
+\centering
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{llllll}
+\hline
+Field & 1 & 2 & 3 & 4 & 5 \\
+\hline
+TileA1 & 1 & 1 & 1 & 1 & 2 \\
+TileA2 & 0 & 0 & 0 & 0 & 2 \\
+TileA3 & 0 & 0 & 0 & 0 & 0 \\
+TileA4 & 0 & 0 & 0 & 0 & 1 \\
+TileB1 & 0 & 1 & 1 & 1 & 2 \\
+TileB2 & 0 & 0 & 0 & 0 & 0 \\
+TileB3 & 1 & 0 & 0 & 0 & 0 \\
+TileB4 & 0 & 0 & 0 & 0 & 0 \\
+TileC1 & 0 & 0 & 1 & 1 & 0 \\
+TileC2 & 0 & 0 & 0 & 2 & 0 \\
+TileC3 & 0 & 1 & 0 & 0 & 0 \\
+TileC4 & 0 & 0 & 0 & 0 & 0 \\
+TileD1 & 0 & 0 & 0 & 1 & 0 \\
+TileD2 & 0 & 0 & 0 & 0 & 0 \\
+TileD3 & 0 & 0 & 1 & 0 & 0 \\
+TileD4 & 0 & 0 & 0 & 0 & 0 \\
+\hline
+Move & LEFT & LEFT & LEFT & UP & LEFT \\
+Game\_Number & 1 & 1 & 1 & 1 & 1 \\
+Game\_Turn & 1 & 2 & 3 & 4 & 5 \\
+Game\_Score & 0 & 0 & 0 & 8 & 16 \\
+Invalid\_Moves & [] & [] & [] & ["LEFT"] & [] \\
+\hline
+\end{tabular}
+}
+\caption{Sample of five records from the updated 2048 dataset.}
+\label{tab:SamplePoints}
+\end{table}
 
 \subsection{Changes to the Dataset}
-In the progress report, move labels were estimated by comparing board states before and after each move. However, tile merging and the generation of new tiles could affect these estimates. The previous data collection program also recorded board states after the moves.
+In the progress report, move labels were estimated by comparing board states before and after each move. When the previous program could not estimate a move, it recorded the move label as 0. However, tile merging and the generation of new tiles could affect these estimates. The previous data collection program also recorded board states after the moves.
 
 We modified the program to capture the AI's chosen move directly using a JavaScript event listener and record the board before the move. We also added the \texttt{Invalid\_Moves} field, which stores all directions that would not change the board through sliding or merging.
 
@@ -106,10 +143,12 @@ Four dataset configurations were used in our final experiments, with either 50 o
 
 Before training, we checked that the tile values contained no missing entries, that all move labels belonged to the four expected directions, and that no recorded move appeared in its corresponding \texttt{Invalid\_Moves} field.
 
+A sample of the generated dataset is provided in Table~\ref{tab:SamplePoints}.
+
 \section{Features}
 %Describe any features you used for your model, or how your data was input to your model. Are you doing feature engineering or feature selection? Are you learning embeddings? Is it all part of one neural network? Refer to item 2. This may range from 0.25 pages to 0.5 pages.
 
-We represented each $4 \times 4$ board as 16 numbers in row order. Empty cells were encoded as 0, and tiles of value $2^n$ as $n$. This logarithmic representation reduced the numerical range while preserving the ordering of tile values.
+We represented each $4 \times 4$ board as 16 numbers in row order. Empty cells were encoded as 0, and tiles of value $2^n$ as $n$. This logarithmic representation reduced the numerical range while preserving the ordering of tile values. For example, tiles of value 4, 16, and 128 are represented as 2, 4, and 7, respectively.
 
 Both k-NN and SVM used these 16 encoded tile values to predict UP, DOWN, LEFT, or RIGHT. We did not perform additional feature engineering, feature selection, or data augmentation. We standardized the inputs using \texttt{StandardScaler}, fitted on the training data.
 
@@ -122,6 +161,8 @@ For the baseline, we ranked the four moves by how often they appeared in the tra
 
 \subsection{k-Nearest Neighbors}
 We implemented a k-nearest neighbors (k-NN) classifier using scikit-learn. For each test board, the classifier found the $k$ closest training boards using Euclidean distance and predicted the move with the most votes. Figure~\ref{fig:experiments} illustrates this voting mechanism using five nearest neighbors.
+
+In this example, three of the five nearest neighbors selected LEFT and two selected UP. Therefore, k-NN predicted LEFT, although the original AI selected UP.
 
 The model stored the training examples and did not optimize a loss function during training.
 
@@ -298,7 +339,7 @@ We extended the model comparison to all four dataset configurations. As shown in
 
 \subsection{Dataset Size and Game Length}
 
-Since the four dataset configurations have different test sets, their accuracies cannot directly explain the effect of training data size. We therefore conducted controlled experiments using a fixed $k=5$ and identical test boards within each comparison.
+Since the four dataset configurations have different test sets, comparing their accuracies does not isolate the effect of training data size. We therefore conducted controlled experiments using a fixed $k=5$ and identical test boards within each comparison.
 
 \paragraph{Effect of Game Count:}
 
@@ -339,10 +380,12 @@ are reported in percentage points.}
 
 \paragraph{Effect of Turn Count:}
 
-We trained 5-NN using either the first 50 or all 100 turns of the same training games. Both models were evaluated separately on turns 1--50 and turns 51--100 of the same test games. Increasing the number of training turns provided less consistent improvements in accuracy after Filtering than increasing the number of training games. The 50-game and 200-game datasets used 40 and 160 training games, respectively.
+We trained 5-NN using either the first 50 or all 100 turns of the same training games. The 50-game and 200-game datasets used 40 and 160 training games, respectively. Both models were evaluated separately on turns 1--50 and turns 51--100 of the same test games. Increasing the number of training turns provided less consistent improvements in accuracy after Filtering than increasing the number of training games.
 
 \section{Progress}
 (10\%)
+In the progress report, the highest k-NN accuracy was obtained using a dataset of 50 games with 50 turns per game. This observation motivated further experiments on dataset size. In the final project, we conducted controlled experiments using identical test boards to better isolate the effects of increasing the number of training games and turns.
+
 \section{Error Analysis}
 (20\%)
 
