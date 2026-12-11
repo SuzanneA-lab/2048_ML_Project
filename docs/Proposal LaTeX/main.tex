@@ -387,7 +387,124 @@ We trained 5-NN using either the first 50 or all 100 turns of the same training 
 In the progress report, the highest k-NN accuracy was obtained using a dataset of 50 games with 50 turns per game. This observation motivated further experiments on dataset size. In the final project, we conducted controlled experiments using identical test boards to better isolate the effects of increasing the number of training games and turns.
 
 \section{Error Analysis}
-(20\%)
+\subsection{Classification Bias}
+
+In the main dataset, LEFT was the most frequent direction, accounting for 42.3\% of the final training labels. Before Filtering, the linear SVM predicted LEFT on 70.0\% of the test boards, compared with 41.55\% for the original AI (Table~\ref{tab:dataset-splits}). This stronger preference for LEFT may partly explain the model's relatively high accuracy and low Macro F1 before Filtering.
+
+Table~\ref{tab:recall-before} shows that, before Filtering, the linear SVM achieved recall values of 91.2\% for LEFT and 66.3\% for RIGHT, compared with only 4.9\% for UP and 3.8\% for DOWN.
+
+Compared with the linear SVM, the polynomial SVM had higher recall for UP (15.0\%) and DOWN (11.3\%), but lower recall for RIGHT (47.0\% versus 66.3\%).
+
+17-NN achieved still higher recall for UP (27.6\%) and DOWN (24.5\%). Its recall for LEFT was lower than that of either SVM model, but its performance was more balanced across the four move directions.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+\hline
+Move & 17-NN & Linear & Poly \\
+\hline
+UP    & \textbf{27.6} & 4.9  & 15.0 \\
+DOWN  & \textbf{24.5} & 3.8  & 11.3 \\
+LEFT  & 78.3 & 91.2 & \textbf{91.7} \\
+RIGHT & 54.3 & \textbf{66.3} & 47.0 \\
+\hline
+\end{tabular}
+\caption{Recall (\%) for each move direction before Filtering on the main dataset}
+\label{tab:recall-before}
+\end{table}
+
+\subsection{Effect of Invalid Move Filtering}
+
+Before Filtering, the linear SVM produced 258 invalid predictions, or 12.90\% of the test boards, compared with 174 (8.70\%) for 17-NN. Table~\ref{tab:filtering-corrections} shows how many of these predictions were corrected.
+
+The correction rate is the percentage of replaced predictions that match the AI's move after Filtering. Although 17-NN had the higher correction rate (81.03\% versus 77.13\%), the linear SVM corrected more predictions (199 versus 141) because it had more invalid predictions to replace. It therefore gained more accuracy from Filtering.
+
+\begin{table}[htbp]
+\centering
+\resizebox{\columnwidth}{!}{
+\begin{tabular}{lrrr}
+\hline
+Model & Replaced & Corrected & Rate (\%) \\
+\hline
+Simple Baseline & 187 & 85 & 45.45 \\
+5-NN & 137 & 82 & 59.85 \\
+17-NN & 174 & 141 & \textbf{81.03} \\
+Linear SVM & 258 & 199 & 77.13 \\
+Polynomial SVM & 228 & 179 & 78.51 \\
+\hline
+\end{tabular}
+}
+\caption{Invalid predictions and correction rates on the main dataset}
+\label{tab:filtering-corrections}
+\end{table}
+
+Filtering also reduced the classification bias of the linear SVM. The proportion of LEFT predictions decreased from 70.0\% to 61.8\%, while the F1-scores for UP and DOWN increased from 0.088 to 0.375 and from 0.069 to 0.377, respectively.
+
+After Filtering, F1-scores for UP and DOWN remained considerably lower than those for LEFT and RIGHT. Filtering therefore reduced the classification bias but did not eliminate it.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{confusion_17nn.png}
+    \caption{Confusion matrices of 17-NN before and after Filtering.}
+    \label{fig:confusion-17nn}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{confusion_linear_svm.png}
+    \caption{Confusion matrices of linear SVM before and after Filtering.}
+    \label{fig:confusion-svm}
+\end{figure}
+
+Figures~\ref{fig:confusion-17nn} and~\ref{fig:confusion-svm} show the differences between the two models. Although Filtering substantially improved the linear SVM's predictions for UP and DOWN, 17-NN still correctly classified more boards in both directions. The linear SVM, however, performed better on LEFT and RIGHT. This difference helps explain why, after Filtering, 17-NN achieved a higher Macro F1 than the linear SVM despite having lower overall accuracy.
+
+\subsection{SVM Model Interpretation}
+We examined the linear SVM coefficients for the binary classifier distinguishing LEFT from RIGHT. Because the inputs were standardized, each coefficient measures the change in this pairwise decision score when the corresponding tile feature increases by one standard deviation, with all other features held fixed.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{crrrr}
+\hline
+ & 1 & 2 & 3 & 4 \\
+\hline
+A & 0.165 & 0.068 & -0.148 & \textbf{-0.437} \\
+B & -0.007 & 0.026 & 0.041 & -0.244 \\
+C & -0.005 & 0.011 & 0.036 & -0.222 \\
+D & 0.113 & 0.074 & -0.124 & -0.353 \\
+\hline
+\end{tabular}
+\caption{Linear SVM coefficients for LEFT versus RIGHT ($C=1$).}
+\label{tab:svm-coefficients}
+\end{table}
+
+Positive coefficients favor LEFT, while negative coefficients favor RIGHT. As shown in Table~\ref{tab:svm-coefficients}, all four tiles in the rightmost column had negative coefficients, suggesting that larger tile values in this column increased the model's preference for RIGHT over LEFT.
+
+TileA4 had the largest absolute coefficient in the LEFT versus RIGHT classifier at $C=1$. Its coefficient changed from -0.4295 at $C=0.1$ to -0.4369 at $C=1$. This small change indicates that its influence on the pairwise decision score was similar under both settings.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\columnwidth]{average_boards.png}
+    \caption{Average board encodings for each move direction.}
+    \label{fig:average-boards}
+\end{figure}
+
+We averaged the encoded tile values in the final training set separately for each AI move (Figure~\ref{fig:average-boards}). In these average boards, encoded values were generally higher near the edge corresponding to each move.
+
+For example, the mean encoding of TileA4 was 2.1 for RIGHT and 0.5 for LEFT. This difference is consistent with its negative coefficient in the LEFT versus RIGHT classifier.
+
+\subsection{Effect of Training Data}
+
+Greater variation across games may help explain why adding games improved 5-NN accuracy more consistently than adding turns in the controlled experiments in Section~6.5. Collecting more games can provide a wider range of initial boards and game trajectories, whereas consecutive turns within one game tend to contain similar boards. For k-NN, this variation may increase the chance of finding relevant neighbors for unseen boards.
+
+In the controlled turn-count experiments, 5-NN was less accurate after Filtering on turns 51--100 than on turns 1--50. Later boards may be more complex, and relationships between tiles may matter more to the AI's decisions. Euclidean distance measures numerical similarity, but numerically similar boards do not necessarily require the same move. This limitation may help explain why adding later turns to the training data did not consistently improve accuracy.
+
+\subsection{Limitations and Future Improvements}
+
+Although Filtering reduced classification bias, the SVM models still performed poorly on vertical moves. In future experiments, we could assign larger class weights to less frequent move directions during training. This may reduce the preference for the majority class and improve Macro F1.
+
+Our models used the 16 encoded tile values without additional board features. Features such as the number of empty cells, the number of possible tile merges, and neighboring-tile arrangements could make board structure more explicit and help the models distinguish between numerically similar boards that require different moves.
+
+Our evaluation measured agreement with the original AI's moves, rather than actual gameplay performance. A move that differs from the AI's choice is not necessarily a poor move. Future experiments could have the models play complete games and measure game scores, maximum tile values, and turns survived.
 
 \section{Feedback and Plans}
 
